@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>벽돌깨기 게임</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      text-align: center;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      background: #000;
+      display: block;
+      margin: 20px auto;
+      border: 2px solid #444;
+    }
+  </style>
+</head>
+<body>
+  <h1>벽돌깨기 게임</h1>
+  <p>점수: <span id="score">0</span> | 생명: <span id="lives">3</span></p>
+  <canvas id="gameCanvas" width="480" height="320"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let score = 0;
+    let lives = 3;
+
+    // 패들
+    let paddleHeight = 10;
+    let paddleWidth = 75;
+    let paddleX = (canvas.width - paddleWidth) / 2;
+
+    // 공
+    let ballRadius = 8;
+    let ballX = canvas.width / 2;
+    let ballY = canvas.height - 30;
+    let ballDX = 2;
+    let ballDY = -2;
+
+    // 벽돌 설정
+    const brickRowCount = 5;
+    const brickColumnCount = 7;
+    const brickWidth = 55;
+    const brickHeight = 20;
+    const brickPadding = 5;
+    const brickOffsetTop = 30;
+    const brickOffsetLeft = 20;
+
+    const brickColors = [
+      { color: "#ff5555", score: 5 },
+      { color: "#ffaa00", score: 10 },
+      { color: "#55ff55", score: 15 },
+      { color: "#5599ff", score: 20 },
+      { color: "#aa55ff", score: 25 }
+    ];
+
+    let bricks = [];
+    for (let c = 0; c < brickColumnCount; c++) {
+      bricks[c] = [];
+      for (let r = 0; r < brickRowCount; r++) {
+        const type = r % brickColors.length;
+        bricks[c][r] = { x: 0, y: 0, status: 1, type };
+      }
+    }
+
+    // 파워업
+    let powerUps = [];
+
+    // 마우스 이동
+    document.addEventListener("mousemove", mouseMoveHandler);
+    function mouseMoveHandler(e) {
+      const rect = canvas.getBoundingClientRect();
+      const relativeX = e.clientX - rect.left;
+      if (relativeX > 0 && relativeX < canvas.width) {
+        paddleX = relativeX - paddleWidth / 2;
+      }
+    }
+
+    function drawBall() {
+      ctx.beginPath();
+      ctx.arc(ballX, ballY, ballRadius, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.closePath();
+    }
+
+    function drawPaddle() {
+      ctx.beginPath();
+      ctx.rect(paddleX, canvas.height - paddleHeight, paddleWidth, paddleHeight);
+      ctx.fillStyle = "#00ffff";
+      ctx.fill();
+      ctx.closePath();
+    }
+
+    function drawBricks() {
+      for (let c = 0; c < brickColumnCount; c++) {
+        for (let r = 0; r < brickRowCount; r++) {
+          const b = bricks[c][r];
+          if (b.status === 1) {
+            const brickX = c * (brickWidth + brickPadding) + brickOffsetLeft;
+            const brickY = r * (brickHeight + brickPadding) + brickOffsetTop;
+            b.x = brickX;
+            b.y = brickY;
+            ctx.beginPath();
+            ctx.rect(brickX, brickY, brickWidth, brickHeight);
+            ctx.fillStyle = brickColors[b.type].color;
+            ctx.fill();
+            ctx.closePath();
+          }
+        }
+      }
+    }
+
+    function drawPowerUps() {
+      powerUps.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = p.type === "slow" ? "#00ff00" : "#ffff00";
+        ctx.fill();
+        ctx.closePath();
+        p.y += p.speed;
+      });
+    }
+
+    function collisionDetection() {
+      for (let c = 0; c < brickColumnCount; c++) {
+        for (let r = 0; r < brickRowCount; r++) {
+          const b = bricks[c][r];
+          if (b.status === 1) {
+            if (
+              ballX > b.x &&
+              ballX < b.x + brickWidth &&
+              ballY > b.y &&
+              ballY < b.y + brickHeight
+            ) {
+              ballDY = -ballDY;
+              b.status = 0;
+              score += brickColors[b.type].score;
+              document.getElementById("score").textContent = score;
+
+              // 파워업 드랍 확률
+              if (Math.random() < 0.3) {
+                const type = Math.random() < 0.5 ? "slow" : "paddle";
+                powerUps.push({
+                  x: b.x + brickWidth / 2,
+                  y: b.y,
+                  type,
+                  speed: 1.5
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function updatePowerUps() {
+      powerUps = powerUps.filter(p => {
+        // 패들과 충돌
+        if (
+          p.y > canvas.height - paddleHeight &&
+          p.x > paddleX &&
+          p.x < paddleX + paddleWidth
+        ) {
+          if (p.type === "slow") {
+            ballDX *= 0.7;
+            ballDY *= 0.7;
+          } else if (p.type === "paddle") {
+            paddleWidth += 20;
+          }
+          return false;
+        }
+        return p.y < canvas.height;
+      });
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBricks();
+      drawBall();
+      drawPaddle();
+      drawPowerUps();
+      collisionDetection();
+      updatePowerUps();
+
+      // 벽 충돌
+      if (ballX + ballDX > canvas.width - ballRadius || ballX + ballDX < ballRadius) {
+        ballDX = -ballDX;
+      }
+      if (ballY + ballDY < ballRadius) {
+        ballDY = -ballDY;
+      } else if (ballY + ballDY > canvas.height - ballRadius) {
+        // 패들 충돌
+        if (ballX > paddleX && ballX < paddleX + paddleWidth) {
+          ballDY = -ballDY;
+        } else {
+          lives--;
+          document.getElementById("lives").textContent = lives;
+          if (!lives) {
+            alert("게임 오버");
+            document.location.reload();
+          } else {
+            ballX = canvas.width / 2;
+            ballY = canvas.height - 30;
+            ballDX = 2;
+            ballDY = -2;
+            paddleX = (canvas.width - paddleWidth) / 2;
+          }
+        }
+      }
+
+      ballX += ballDX;
+      ballY += ballDY;
+
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+  </script>
+</body>
+</html>
